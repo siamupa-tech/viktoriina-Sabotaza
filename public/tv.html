@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+    <meta charset="UTF-8">
+    <title>Sabotāžas Viktorīna — TV</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: #0f172a; color: #f8fafc;
+            margin: 0; padding: 30px; text-align: center;
+        }
+        h1 { font-size: 3rem; color: #38bdf8; margin-bottom: 10px; }
+        .btn {
+            background: #22c55e; color: white; border: none;
+            padding: 15px 40px; font-size: 1.5rem; border-radius: 12px;
+            cursor: pointer; font-weight: bold; margin-top: 20px;
+        }
+        .card {
+            background: #1e293b; border-radius: 16px; padding: 30px;
+            max-width: 900px; margin: 20px auto; box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+        }
+        .options-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 25px;
+        }
+        .option {
+            background: #334155; padding: 20px; border-radius: 12px; font-size: 1.4rem;
+        }
+        .option.correct { background: #16a34a; border: 3px solid #86efac; }
+        .players-bar {
+            display: flex; flex-wrap: wrap; justify-content: center; gap: 15px; margin-top: 20px;
+        }
+        .player-chip {
+            background: #334155; padding: 12px 20px; border-radius: 30px; font-size: 1.2rem;
+        }
+        .alert-box {
+            position: fixed; top: 20px; right: 20px; background: #ef4444;
+            color: white; padding: 15px 25px; border-radius: 12px;
+            font-size: 1.3rem; font-weight: bold; display: none;
+            box-shadow: 0 5px 20px rgba(239,68,68,0.5);
+        }
+    </style>
+</head>
+<body>
+    <div id="alertBox" class="alert-box"></div>
+    <h1>⚡ Sabotāžas Viktorīna</h1>
+    <div id="app"></div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        const app = document.getElementById('app');
+        const alertBox = document.getElementById('alertBox');
+
+        socket.emit('get_state');
+
+        socket.on('tv_notification', (msg) => {
+            alertBox.textContent = msg;
+            alertBox.style.display = 'block';
+            setTimeout(() => alertBox.style.display = 'none', 4000);
+        });
+
+        socket.on('state_update', (state) => {
+            if (state.gameState === 'lobby') {
+                app.innerHTML = `
+                    <div class="card">
+                        <h2>Gaidām spēlētājus...</h2>
+                        <p style="font-size:1.3rem; color:#94a3b8;">Atveriet telefonā <b>/phone.html</b> adresi</p>
+                        <div class="players-bar">
+                            ${state.players.map(p => `<div class="player-chip">👤 ${p.name}</div>`).join('')}
+                        </div>
+                        <button class="btn" onclick="socket.emit('start_game')">Sākt spēli!</button>
+                    </div>`;
+            } else if (state.gameState === 'question' || state.gameState === 'reveal') {
+                const q = state.currentQuestion;
+                const optionsHtml = q.options.map((opt, i) => `
+                    <div class="option ${state.gameState === 'reveal' && i === q.answer ? 'correct' : ''}">
+                        ${['A', 'B', 'C', 'D'][i]}. ${opt}
+                    </div>
+                `).join('');
+
+                app.innerHTML = `
+                    <div class="card">
+                        <p style="color:#94a3b8;">Jautājums ${state.questionIndex + 1} / ${state.totalQuestions}</p>
+                        <h2>${q.q}</h2>
+                        <div class="options-grid">${optionsHtml}</div>
+                        ${state.gameState === 'reveal' ? `<button class="btn" onclick="socket.emit('next_question')">Nākamais jautājums →</button>` : ''}
+                    </div>
+                    <div class="players-bar">
+                        ${state.players.map(p => `
+                            <div class="player-chip">
+                                ${p.name}: <b>${p.score}</b> pts | ⚡${p.sabotages}
+                                ${p.answered ? ' ✅' : ''}
+                            </div>
+                        `).join('')}
+                    </div>`;
+            } else if (state.gameState === 'endgame') {
+                app.innerHTML = `
+                    <div class="card">
+                        <h2>🏆 Spēle beigusies!</h2>
+                        ${state.players.map((p, i) => `
+                            <div style="font-size:1.6rem; margin:12px 0;">
+                                ${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '•'} <b>${p.name}</b> — ${p.score} pts
+                            </div>
+                        `).join('')}
+                        <button class="btn" onclick="socket.emit('start_game')">Spēlēt vēlreiz</button>
+                    </div>`;
+            }
+        });
+    </script>
+</body>
+</html>
