@@ -174,9 +174,10 @@ io.on('connection', (socket) => {
     });
 });
 
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
+
 server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Serveris strādā!`);
+    console.log(`Serveris strādā! Port: ${PORT}`);
     console.log(`TV ekrāns: http://localhost:${PORT}/tv.html`);
-    const PORT = process.env.PORT || 3000;
+    console.log(`Telefons:  http://localhost:${PORT}/phone.html`);
 });
