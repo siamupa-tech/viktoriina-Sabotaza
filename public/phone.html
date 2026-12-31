@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Pults — Sabotāžas Viktorīna</title>
+    <style>
+        body {
+            font-family: system-ui, sans-serif; background: #0f172a; color: white;
+            margin: 0; padding: 15px; text-align: center; transition: transform 0.3s, filter 0.3s;
+        }
+        /* Sabotāžas efekti */
+        .sabotage-flip { transform: rotate(180deg); }
+        .sabotage-blur { filter: blur(8px); }
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0); }
+            25% { transform: translate(-10px, 10px); }
+            50% { transform: translate(10px, -10px); }
+            75% { transform: translate(-10px, -10px); }
+        }
+        .sabotage-shake { animation: shake 0.25s infinite; }
+
+        input, button {
+            width: 100%; padding: 16px; margin: 8px 0; border-radius: 12px;
+            border: none; font-size: 1.2rem; box-sizing: border-box;
+        }
+        .btn-join { background: #38bdf8; color: #0f172a; font-weight: bold; }
+        .btn-opt { background: #334155; color: white; font-weight: bold; padding: 24px; }
+        .btn-opt:active { background: #38bdf8; }
+        .sabotage-panel {
+            margin-top: 20px; background: #1e293b; padding: 15px; border-radius: 12px;
+        }
+        .btn-sab {
+            background: #ef4444; color: white; font-size: 1rem; padding: 10px; margin: 4px 0;
+        }
+    </style>
+</head>
+<body>
+    <h2 id="statusText">Sabotāžas Viktorīna</h2>
+    <div id="content">
+        <input id="nameInput" type="text" placeholder="Tavs vārds..." maxlength="12">
+        <button class="btn-join" onclick="join()">Pievienoties</button>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        let joined = false;
+        let myId = null;
+
+        socket.on('connect', () => { myId = socket.id; });
+
+        function join() {
+            const name = document.getElementById('nameInput').value.trim();
+            if (!name) return;
+            joined = true;
+            socket.emit('join_game', name);
+        }
+
+        // Saņem sabotāžu!
+        socket.on('sabotaged', ({ by, type }) => {
+            const body = document.body;
+            const cls = type === 'flip' ? 'sabotage-flip' : type === 'blur' ? 'sabotage-blur' : 'sabotage-shake';
+            body.classList.add(cls);
+            document.getElementById('statusText').textContent = `⚠️ ${by} tevi sabotēja!`;
+            setTimeout(() => {
+                body.classList.remove(cls);
+                document.getElementById('statusText').textContent = 'Sabotāžas Viktorīna';
+            }, 6000);
+        });
+
+        socket.on('state_update', (state) => {
+            if (!joined) return;
+            const content = document.getElementById('content');
+            const me = state.players.find(p => p.id === myId);
+            if (!me) return;
+
+            if (state.gameState === 'lobby') {
+                content.innerHTML = `<h3>Esi iekšā, ${me.name}!</h3><p>Skaties uz TV ekrānu...</p>`;
+            } else if (state.gameState === 'question') {
+                let html = `<p>Punkti: <b>${me.score}</b> | ⚡ Sabotāžas: <b>${me.sabotages}</b></p>`;
+                if (me.answered) {
+                    html += `<h3>Atbilde pieņemta! Gaidām citus...</h3>`;
+                } else {
+                    const labels = ['A', 'B', 'C', 'D'];
+                    html += labels.map((l, i) => `
+                        <button class="btn-opt" onclick="socket.emit('submit_answer', ${i})">
+                            ${l}. ${state.currentQuestion.options[i]}
+                        </button>
+                    `).join('');
+                }
+
+                // Sabotāžas poga pret citiem spēlētājiem
+                if (me.sabotages > 0) {
+                    const targets = state.players.filter(p => p.id !== myId);
+                    if (targets.length > 0) {
+                        html += `<div class="sabotage-panel"><h4>⚡ Sabotēt pretinieku!</h4>`;
+                        targets.forEach(t => {
+                            const effects = ['flip', 'blur', 'shake'];
+                            const randomEff = effects[Math.floor(Math.random() * effects.length)];
+                            html += `<button class="btn-sab" onclick="socket.emit('use_sabotage', { targetId: '${t.id}', type: '${randomEff}' })">
+                                Uzbrukt ${t.name}
+                            </button>`;
+                        });
+                        html += `</div>`;
+                    }
+                }
+                content.innerHTML = html;
+            } else if (state.gameState === 'reveal') {
+                content.innerHTML = `<h3>Skaties uz TV ekrānu!</h3><p>Punkti: <b>${me.score}</b></p>`;
+            } else if (state.gameState === 'endgame') {
+                content.innerHTML = `<h2>Spēle beigusies!</h2><p>Tavi punkti: <b>${me.score}</b></p>`;
+            }
+        });
+    </script>
+</body>
+</html>
